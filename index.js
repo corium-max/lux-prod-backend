@@ -1,0 +1,37 @@
+import dotenv from 'dotenv';
+dotenv.config();
+
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import { initDB } from './initdb.js';
+import authRoutes from './routes/auth.js';
+
+const app = express();
+const PORT = process.env.PORT || 10000;
+
+app.use(helmet());
+app.use(
+  cors({
+    origin: process.env.CLIENT_URL?.split(',') || '*',
+    credentials: true,
+  })
+);
+app.use(express.json());
+
+app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
+app.use('/api/auth', authRoutes);
+
+app.use((_req, res) => res.status(404).json({ message: 'Route not found' }));
+
+const start = async () => {
+  try {
+    await initDB(); // creates tables on every boot (IF NOT EXISTS)
+    app.listen(PORT, () => console.log(`🚀 Server running on port ${PORT}`));
+  } catch (err) {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  }
+};
+
+start();
