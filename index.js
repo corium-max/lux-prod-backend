@@ -10,10 +10,18 @@ import authRoutes from './routes/auth.js';
 const app = express();
 const PORT = process.env.PORT || 10000;
 
+// "https://a.com, https://b.com/" -> ['https://a.com', 'https://b.com']
+const allowedOrigins = (process.env.CLIENT_URL || '')
+  .split(',')
+  .map((o) => o.trim().replace(/\/$/, ''))
+  .filter(Boolean);
+
+app.set('trust proxy', 1); // behind Render's proxy
+
 app.use(helmet());
 app.use(
   cors({
-    origin: process.env.CLIENT_URL?.split(',') || '*',
+    origin: allowedOrigins.length ? allowedOrigins : '*',
     credentials: true,
   })
 );
