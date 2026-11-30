@@ -7,6 +7,7 @@ import helmet from 'helmet';
 import { initDB } from './initdb.js';
 import authRoutes from './routes/auth.js';
 import mediaRoutes from './routes/media.js';
+import packageRoutes from './routes/packages.js';
 
 const app = express();
 const PORT = process.env.PORT || 10000;
@@ -31,6 +32,7 @@ app.use(express.json());
 app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
 app.use('/api/auth', authRoutes);
 app.use('/api/media', mediaRoutes);
+app.use('/api/packages', packageRoutes);
 
 app.use((_req, res) => res.status(404).json({ message: 'Route not found' }));
 

@@ -31,6 +31,25 @@ export async function initDB() {
     'CREATE INDEX IF NOT EXISTS idx_media_created_at ON media (created_at DESC);'
   );
 
+  // Package rates (price is whole KES)
+  await query(`
+    CREATE TABLE IF NOT EXISTS packages (
+      id SERIAL PRIMARY KEY,
+      name VARCHAR(255) NOT NULL,
+      category VARCHAR(100) NOT NULL DEFAULT 'Photography',
+      price INTEGER NOT NULL DEFAULT 0 CHECK (price >= 0),
+      duration VARCHAR(100) NOT NULL DEFAULT '',
+      description TEXT NOT NULL DEFAULT '',
+      features TEXT[] NOT NULL DEFAULT '{}',
+      active BOOLEAN NOT NULL DEFAULT TRUE,
+      premium BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+  await query(
+    'CREATE INDEX IF NOT EXISTS idx_packages_active ON packages (active);'
+  );
+
   console.log('✅ Tables ready');
 
   await seedAdmin();
