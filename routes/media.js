@@ -1,17 +1,23 @@
 import { Router } from 'express';
 import multer from 'multer';
+import os from 'os';
+import fs from 'fs/promises';
 import cloudinary from '../cloudinary.js';
 import Media from '../models/Media.js';
 import { requireAuth, requireAdmin } from '../middleware/auth.js';
 
 const router = Router();
 
-const MAX_MB = Number(process.env.MAX_UPLOAD_MB || 50);
+const MB = 1024 * 1024;
+const MAX_IMAGE_MB = Number(process.env.MAX_IMAGE_MB || 50);
+const MAX_VIDEO_MB = Number(process.env.MAX_VIDEO_MB || 200);
 const FOLDER = 'lux-studios';
 
+// Files go to a temp file on disk instead of RAM, so big videos
+// can't exhaust memory on small servers.
 const upload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: MAX_MB * 1024 * 1024, files: 1 },
+  dest: os.tmpdir(),
+  limits: { fileSize: Math.max(MAX_IMAGE_MB, MAX_VIDEO_MB) * MB, files: 1 },
   fileFilter: (_req, file, cb) => {
     if (/^(image|video)\//.test(file.mimetype)) cb(null, true);
     else cb(new Error('INVALID_FILE_TYPE'));
@@ -23,7 +29,9 @@ const handleUpload = (req, res, next) => {
   upload.single('file')(req, res, (err) => {
     if (!err) return next();
     if (err.code === 'LIMIT_FILE_SIZE') {
-      return res.status(413).json({ message: `File too large. Max ${MAX_MB}MB.` });
+      return res.status(413).json({
+        message: `File too large. Images max ${MAX_IMAGE_MB}MB, videos max ${MAX_VIDEO_MB}MB.`,
+      });
     }
     if (err.message === 'INVALID_FILE_TYPE') {
       return res.status(400).json({ message: 'Only image and video files are allowed' });
@@ -33,13 +41,19 @@ const handleUpload = (req, res, next) => {
   });
 };
 
-const uploadBuffer = (buffer, options) =>
-  new Promise((resolve, reject) => {
-    const stream = cloudinary.uploader.upload_stream(options, (err, result) =>
-      err ? reject(err) : resolve(result)
-    );
-    stream.end(buffer);
-  });
+// Videos are sent to Cloudinary in 20MB chunks; images in a single request
+const uploadFile = (path, isVideo) => {
+  if (isVideo) {
+    return new Promise((resolve, reject) => {
+      cloudinary.uploader.upload_large(
+        path,
+        { folder: FOLDER, resource_type: 'video', chunk_size: 20 * MB },
+        (err, result) => (err ? reject(err) : resolve(result))
+      );
+    });
+  }
+  return cloudinary.uploader.upload(path, { folder: FOLDER, resource_type: 'image' });
+};
 
 const parseId = (value) => {
   const id = Number(value);
@@ -80,6 +94,14 @@ router.post('/', requireAuth, requireAdmin, handleUpload, async (req, res) => {
       return res.status(400).json({ message: 'No file received' });
     }
 
+    const isVideo = req.file.mimetype.startsWith('video/');
+    const limitMb = isVideo ? MAX_VIDEO_MB : MAX_IMAGE_MB;
+    if (req.file.size > limitMb * MB) {
+      return res.status(413).json({
+        message: `${isVideo ? 'Videos' : 'Images'} can be at most ${limitMb}MB.`,
+      });
+    }
+
     const title = (req.body.title || req.file.originalname.replace(/\.[^/.]+$/, ''))
       .toString()
       .trim()
@@ -90,12 +112,7 @@ router.post('/', requireAuth, requireAdmin, handleUpload, async (req, res) => {
       return res.status(400).json({ message: 'Title is required' });
     }
 
-    uploaded = await uploadBuffer(req.file.buffer, {
-      folder: FOLDER,
-      resource_type: 'auto', // handles both images and videos
-    });
-
-    const isVideo = uploaded.resource_type === 'video';
+    uploaded = await uploadFile(req.file.path, isVideo);
 
     const thumbnailUrl = isVideo
       ? cloudinary.url(uploaded.public_id, {
@@ -133,6 +150,9 @@ router.post('/', requireAuth, requireAdmin, handleUpload, async (req, res) => {
         .catch(() => {});
     }
     res.status(500).json({ message: 'Upload failed. Please try again.' });
+  } finally {
+    // Always remove the temp file from disk
+    if (req.file?.path) fs.unlink(req.file.path).catch(() => {});
   }
 });
 
