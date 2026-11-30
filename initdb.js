@@ -49,7 +49,26 @@ export async function initDB() {
   await query(
     'CREATE INDEX IF NOT EXISTS idx_packages_active ON packages (active);'
   );
-
+    // Offers & promotions
+  await query(`
+    CREATE TABLE IF NOT EXISTS offers (
+      id SERIAL PRIMARY KEY,
+      title VARCHAR(255) NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      discount INTEGER NOT NULL DEFAULT 10 CHECK (discount > 0),
+      discount_type VARCHAR(20) NOT NULL DEFAULT 'Percentage'
+        CHECK (discount_type IN ('Percentage', 'Fixed')),
+      promo_code VARCHAR(50) UNIQUE NOT NULL,
+      start_date DATE NOT NULL,
+      end_date DATE NOT NULL,
+      active BOOLEAN NOT NULL DEFAULT TRUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      CHECK (end_date >= start_date)
+    );
+  `);
+  await query(
+    'CREATE INDEX IF NOT EXISTS idx_offers_active ON offers (active, end_date);'
+  );
   console.log('✅ Tables ready');
 
   await seedAdmin();
