@@ -12,6 +12,25 @@ export async function initDB() {
     );
   `);
 
+  // Media library (files live on Cloudinary, metadata lives here)
+  await query(`
+    CREATE TABLE IF NOT EXISTS media (
+      id SERIAL PRIMARY KEY,
+      title VARCHAR(255) NOT NULL,
+      category VARCHAR(100) NOT NULL DEFAULT 'Weddings',
+      type VARCHAR(10) NOT NULL DEFAULT 'Image',
+      resource_type VARCHAR(20) NOT NULL DEFAULT 'image',
+      url TEXT NOT NULL,
+      thumbnail_url TEXT NOT NULL,
+      public_id TEXT UNIQUE NOT NULL,
+      featured BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+  await query(
+    'CREATE INDEX IF NOT EXISTS idx_media_created_at ON media (created_at DESC);'
+  );
+
   console.log('✅ Tables ready');
 
   await seedAdmin();
