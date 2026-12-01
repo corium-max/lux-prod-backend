@@ -9,6 +9,7 @@ import authRoutes from './routes/auth.js';
 import mediaRoutes from './routes/media.js';
 import packageRoutes from './routes/packages.js';
 import offerRoutes from './routes/offers.js';
+import settingsRoutes from './routes/settings.js';
 
 const app = express();
 const PORT = process.env.PORT || 10000;
@@ -35,6 +36,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/media', mediaRoutes);
 app.use('/api/packages', packageRoutes);
 app.use('/api/offers', offerRoutes);
+app.use('/api/settings', settingsRoutes);
 
 app.use((_req, res) => res.status(404).json({ message: 'Route not found' }));
 

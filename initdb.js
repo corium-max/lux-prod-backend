@@ -49,7 +49,8 @@ export async function initDB() {
   await query(
     'CREATE INDEX IF NOT EXISTS idx_packages_active ON packages (active);'
   );
-    // Offers & promotions
+
+  // Offers & promotions
   await query(`
     CREATE TABLE IF NOT EXISTS offers (
       id SERIAL PRIMARY KEY,
@@ -69,13 +70,38 @@ export async function initDB() {
   await query(
     'CREATE INDEX IF NOT EXISTS idx_offers_active ON offers (active, end_date);'
   );
+
+  // Studio info (single row, powers the website footer)
+  await query(`
+    CREATE TABLE IF NOT EXISTS studio_settings (
+      id INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+      name VARCHAR(255) NOT NULL DEFAULT 'Lux Studios',
+      email VARCHAR(255) NOT NULL DEFAULT '',
+      phone VARCHAR(50) NOT NULL DEFAULT '',
+      location VARCHAR(255) NOT NULL DEFAULT '',
+      instagram VARCHAR(255) NOT NULL DEFAULT '',
+      tiktok VARCHAR(255) NOT NULL DEFAULT '',
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+  await query(
+    'INSERT INTO studio_settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING;'
+  );
+
   console.log('✅ Tables ready');
 
   await seedAdmin();
 }
 
-// Creates (or updates) the single allowed admin from .env
+// Creates the first admin from .env, only when no users exist yet.
+// After that, credentials are managed from the Settings page.
 async function seedAdmin() {
+  const { rows } = await query('SELECT COUNT(*)::int AS count FROM users');
+  if (rows[0].count > 0) {
+    console.log('✅ Admin already exists, skipping seed');
+    return;
+  }
+
   const email = process.env.ADMIN_EMAIL?.toLowerCase().trim();
   const hash = process.env.ADMIN_PASSWORD_HASH?.trim();
 
@@ -90,11 +116,9 @@ async function seedAdmin() {
   }
 
   await query(
-    `INSERT INTO users (email, password_hash, role)
-     VALUES ($1, $2, 'admin')
-     ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash`,
+    `INSERT INTO users (email, password_hash, role) VALUES ($1, $2, 'admin')`,
     [email, hash]
   );
 
-  console.log(`✅ Admin ready: ${email}`);
+  console.log(`✅ Admin created: ${email}`);
 }
