@@ -8,6 +8,8 @@ const DEFAULT_CATEGORIES = [
   'Events',
   'Studio',
   'Real Estate & BnB',
+  'Couples',
+  'Family',
 ];
 
 export async function initDB() {
@@ -53,11 +55,11 @@ export async function initDB() {
     'CREATE UNIQUE INDEX IF NOT EXISTS idx_media_categories_name ON media_categories (LOWER(name));'
   );
 
-  // Seed the defaults only when the table is empty
+  // Make sure every default category exists (existing ones are left alone)
   await query(
     `INSERT INTO media_categories (name)
      SELECT unnest($1::text[])
-     WHERE NOT EXISTS (SELECT 1 FROM media_categories)`,
+     ON CONFLICT DO NOTHING`,
     [DEFAULT_CATEGORIES]
   );
 
