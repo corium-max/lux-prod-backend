@@ -4,25 +4,32 @@ import Booking from '../models/Booking.js';
 
 const router = Router();
 
-const PAYSTACK_SECRET = process.env.PAYSTACK_SECRET_KEY;
-const CLIENT_BASE_URL = (process.env.CLIENT_URL || 'https://lux-productions-client.vercel.app')
-  .split(',')[0]
-  .trim()
-  .replace(/\/$/, '');
+const getPaystackSecret = () => process.env.PAYSTACK_SECRET_KEY?.trim();
+
+const getClientBaseUrl = () =>
+  (process.env.CLIENT_URL || 'https://lux-productions-client.vercel.app')
+    .split(',')[0]
+    .trim()
+    .replace(/\/$/, '');
 
 async function initializePaystackTransaction({ email, amountKes, reference, metadata }) {
+  const secret = getPaystackSecret();
+  if (!secret) {
+    throw new Error('PAYSTACK_SECRET_KEY is not configured.');
+  }
+
   const response = await fetch('https://api.paystack.co/transaction/initialize', {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${PAYSTACK_SECRET}`,
+      Authorization: `Bearer ${secret}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
       email,
-      amount: amountKes * 100, // KES -> smallest currency unit
+      amount: Math.round(amountKes * 100), // KES -> smallest currency unit
       currency: 'KES',
       reference,
-      callback_url: `${CLIENT_BASE_URL}/?booking_ref=${encodeURIComponent(reference)}`,
+      callback_url: `${getClientBaseUrl()}/?booking_ref=${encodeURIComponent(reference)}`,
       metadata,
     }),
   });
@@ -60,6 +67,10 @@ router.post('/', async (req, res) => {
       return res.status(400).json({ message: 'Invalid payment option.' });
     }
 
+    if (payment_option === 'deposit_50' && !getPaystackSecret()) {
+      return res.status(500).json({ message: 'PAYSTACK_SECRET_KEY is not configured.' });
+    }
+
     let booking = await Booking.create({
       fullName: full_name.trim(),
       email: email.trim(),
@@ -73,13 +84,15 @@ router.post('/', async (req, res) => {
       paymentOption: payment_option,
     });
 
+    if (payment_option === 'deposit_50' && booking.depositAmount <= 0) {
+      return res.status(400).json({
+        message: 'Please select a package with a price before paying a 50% deposit.',
+      });
+    }
+
     let payment = null;
 
     if (payment_option === 'deposit_50' && booking.depositAmount > 0) {
-      if (!PAYSTACK_SECRET) {
-        return res.status(500).json({ message: 'PAYSTACK_SECRET_KEY is not configured.' });
-      }
-
       const reference = `LUX-${booking.id}-${Date.now()}`;
       const paystackData = await initializePaystackTransaction({
         email: booking.email,
@@ -116,15 +129,20 @@ router.post('/', async (req, res) => {
 
     return res.status(201).json({ booking, payment });
   } catch (err) {
-    console.error('POST /api/bookings error:', err);
-    return res.status(500).json({ message: err.message || 'Failed to create booking.' });
+    console.error('POST /api/bookings error:', {
+      message: err?.message,
+      code: err?.code,
+      detail: err?.detail,
+    });
+    return res.status(500).json({ message: err?.message || 'Failed to create booking.' });
   }
 });
 
 // GET /api/bookings/verify/:reference — verify payment after redirect back from Paystack
 router.get('/verify/:reference', async (req, res) => {
   try {
-    if (!PAYSTACK_SECRET) {
+    const secret = getPaystackSecret();
+    if (!secret) {
       return res.status(500).json({ message: 'PAYSTACK_SECRET_KEY is not configured.' });
     }
 
@@ -132,7 +150,7 @@ router.get('/verify/:reference', async (req, res) => {
     const response = await fetch(
       `https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`,
       {
-        headers: { Authorization: `Bearer ${PAYSTACK_SECRET}` },
+        headers: { Authorization: `Bearer ${secret}` },
       }
     );
     const data = await response.json();
@@ -155,16 +173,17 @@ router.get('/verify/:reference', async (req, res) => {
   }
 });
 
-// POST /api/bookings/webhook — Paystack webhook (mount with express.raw in index.js if verifying HMAC)
+// POST /api/bookings/webhook — Paystack webhook (mount with express.raw in index.js)
 router.post('/webhook', async (req, res) => {
   try {
-    if (!PAYSTACK_SECRET) {
+    const secret = getPaystackSecret();
+    if (!secret) {
       return res.status(500).send('Missing secret');
     }
 
     const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.from(JSON.stringify(req.body));
     const expectedSig = crypto
-      .createHmac('sha512', PAYSTACK_SECRET)
+      .createHmac('sha512', secret)
       .update(rawBody)
       .digest('hex');
 
