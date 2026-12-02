@@ -14,9 +14,12 @@ import settingsRoutes from './routes/settings.js';
 const app = express();
 const PORT = process.env.PORT || 10000;
 
+// Origins from the CLIENT_URL env var (the dashboard), plus the public website.
 // "https://a.com, https://b.com/" -> ['https://a.com', 'https://b.com']
-const allowedOrigins = (process.env.CLIENT_URL || '')
-  .split(',')
+const allowedOrigins = [
+  ...(process.env.CLIENT_URL || '').split(','),
+  'https://lux-productions-client.vercel.app',
+]
   .map((o) => o.trim().replace(/\/$/, ''))
   .filter(Boolean);
 
@@ -25,7 +28,7 @@ app.set('trust proxy', 1); // behind Render's proxy
 app.use(helmet());
 app.use(
   cors({
-    origin: allowedOrigins.length ? allowedOrigins : '*',
+    origin: allowedOrigins,
     credentials: true,
   })
 );
