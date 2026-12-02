@@ -102,7 +102,38 @@ export async function initDB() {
   await query(
     'CREATE INDEX IF NOT EXISTS idx_offers_active ON offers (active, end_date);'
   );
-
+   // Shoot bookings & deposit tracking (amounts in whole KES)
+await query(`
+    CREATE TABLE IF NOT EXISTS bookings (
+      id SERIAL PRIMARY KEY,
+      full_name VARCHAR(255) NOT NULL,
+      email VARCHAR(255) NOT NULL,
+      phone VARCHAR(50) NOT NULL,
+      shoot_type VARCHAR(100) NOT NULL,
+      package_id INTEGER REFERENCES packages(id) ON DELETE SET NULL,
+      package_name VARCHAR(255) NOT NULL DEFAULT '',
+      total_amount INTEGER NOT NULL DEFAULT 0 CHECK (total_amount >= 0),
+      deposit_amount INTEGER NOT NULL DEFAULT 0 CHECK (deposit_amount >= 0),
+      payment_option VARCHAR(20) NOT NULL DEFAULT 'inquiry_only'
+        CHECK (payment_option IN ('inquiry_only', 'deposit_50')),
+      payment_status VARCHAR(30) NOT NULL DEFAULT 'unpaid'
+        CHECK (payment_status IN ('unpaid', 'deposit_pending', 'deposit_paid', 'paid_in_full')),
+      paystack_reference VARCHAR(120) UNIQUE,
+      paystack_access_code VARCHAR(120),
+      status VARCHAR(30) NOT NULL DEFAULT 'new'
+        CHECK (status IN ('new', 'confirmed', 'completed', 'cancelled')),
+      preferred_date DATE,
+      location VARCHAR(255) NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+  await query(
+    'CREATE INDEX IF NOT EXISTS idx_bookings_created_at ON bookings (created_at DESC);'
+  );
+  await query(
+    'CREATE INDEX IF NOT EXISTS idx_bookings_status ON bookings (status);'
+  );
   // Studio info (single row, powers the website footer)
   await query(`
     CREATE TABLE IF NOT EXISTS studio_settings (

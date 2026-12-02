@@ -10,6 +10,7 @@ import mediaRoutes from './routes/media.js';
 import packageRoutes from './routes/packages.js';
 import offerRoutes from './routes/offers.js';
 import settingsRoutes from './routes/settings.js';
+import bookingRoutes from './routes/bookings.js';
 
 const app = express();
 const PORT = process.env.PORT || 10000;
@@ -32,6 +33,7 @@ app.use(
     credentials: true,
   })
 );
+app.use('/api/bookings/webhook', express.raw({ type: 'application/json' }));
 app.use(express.json());
 
 app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
@@ -40,6 +42,7 @@ app.use('/api/media', mediaRoutes);
 app.use('/api/packages', packageRoutes);
 app.use('/api/offers', offerRoutes);
 app.use('/api/settings', settingsRoutes);
+app.use('/api/bookings', bookingRoutes);
 
 app.use((_req, res) => res.status(404).json({ message: 'Route not found' }));
 
