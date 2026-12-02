@@ -4,6 +4,7 @@ import os from 'os';
 import fs from 'fs/promises';
 import cloudinary from '../cloudinary.js';
 import Media from '../models/Media.js';
+import Category from '../models/Category.js';
 import { requireAuth, requireAdmin } from '../middleware/auth.js';
 
 const router = Router();
@@ -82,6 +83,45 @@ router.get('/stats', requireAuth, async (_req, res) => {
     res.json(await Media.stats());
   } catch (err) {
     console.error('Media stats error:', err);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// GET /api/media/categories
+// Public, so the website can build its filter tabs from the same list.
+router.get('/categories', async (_req, res) => {
+  try {
+    res.json({ categories: await Category.list() });
+  } catch (err) {
+    console.error('List categories error:', err);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+// POST /api/media/categories  { name }
+router.post('/categories', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const raw = typeof req.body?.name === 'string' ? req.body.name : '';
+    const name = raw.trim().replace(/\s+/g, ' ');
+
+    if (!name) {
+      return res.status(400).json({ message: 'Category name is required' });
+    }
+    if (name.length > 50) {
+      return res.status(400).json({ message: 'Category name must be 50 characters or less' });
+    }
+    if (name.toLowerCase() === 'all') {
+      return res.status(400).json({ message: '"All" is reserved. Choose another name.' });
+    }
+
+    const category = await Category.create(name);
+    if (!category) {
+      return res.status(409).json({ message: 'That category already exists' });
+    }
+
+    res.status(201).json({ category });
+  } catch (err) {
+    console.error('Create category error:', err);
     res.status(500).json({ message: 'Server error' });
   }
 });

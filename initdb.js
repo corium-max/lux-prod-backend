@@ -1,5 +1,15 @@
 import { query } from './db.js';
 
+const DEFAULT_CATEGORIES = [
+  'Weddings',
+  'Baby Bump',
+  'Drone Shots',
+  'Portraits',
+  'Events',
+  'Studio',
+  'Real Estate & BnB',
+];
+
 export async function initDB() {
   // Users table (admins)
   await query(`
@@ -29,6 +39,26 @@ export async function initDB() {
   `);
   await query(
     'CREATE INDEX IF NOT EXISTS idx_media_created_at ON media (created_at DESC);'
+  );
+
+  // Media categories (names are unique, ignoring upper/lower case)
+  await query(`
+    CREATE TABLE IF NOT EXISTS media_categories (
+      id SERIAL PRIMARY KEY,
+      name VARCHAR(50) NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+  await query(
+    'CREATE UNIQUE INDEX IF NOT EXISTS idx_media_categories_name ON media_categories (LOWER(name));'
+  );
+
+  // Seed the defaults only when the table is empty
+  await query(
+    `INSERT INTO media_categories (name)
+     SELECT unnest($1::text[])
+     WHERE NOT EXISTS (SELECT 1 FROM media_categories)`,
+    [DEFAULT_CATEGORIES]
   );
 
   // Package rates (price is whole KES)
