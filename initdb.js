@@ -102,8 +102,9 @@ export async function initDB() {
   await query(
     'CREATE INDEX IF NOT EXISTS idx_offers_active ON offers (active, end_date);'
   );
-   // Shoot bookings & deposit tracking (amounts in whole KES)
-await query(`
+  
+// Shoot bookings & deposit tracking (amounts in whole KES)
+  await query(`
     CREATE TABLE IF NOT EXISTS bookings (
       id SERIAL PRIMARY KEY,
       full_name VARCHAR(255) NOT NULL,
@@ -128,6 +129,14 @@ await query(`
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
   `);
+
+  // Ensure Paystack columns exist even if the table was created earlier
+  await query(`
+    ALTER TABLE bookings
+      ADD COLUMN IF NOT EXISTS paystack_reference VARCHAR(120) UNIQUE,
+      ADD COLUMN IF NOT EXISTS paystack_access_code VARCHAR(120);
+  `);
+
   await query(
     'CREATE INDEX IF NOT EXISTS idx_bookings_created_at ON bookings (created_at DESC);'
   );
