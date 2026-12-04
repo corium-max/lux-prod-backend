@@ -52,6 +52,11 @@ const Booking = {
     return rows[0] ? toApi(rows[0]) : null;
   },
 
+  async findByPaystackReference(reference) {
+    const { rows } = await query('SELECT * FROM bookings WHERE paystack_reference = $1', [reference]);
+    return rows[0] ? toApi(rows[0]) : null;
+  },
+
   async create({
     fullName,
     email,
@@ -128,6 +133,32 @@ const Booking = {
     );
 
     return toApi(rows[0]);
+  },
+
+  // Saves the Paystack reference once a payment has been started
+  async setPaystackInit(id, { reference, accessCode }) {
+    const { rows } = await query(
+      `UPDATE bookings
+         SET paystack_reference = $2, paystack_access_code = $3
+       WHERE id = $1
+       RETURNING *`,
+      [id, reference, accessCode ?? null]
+    );
+    return rows[0] ? toApi(rows[0]) : null;
+  },
+
+  // Marks the deposit as paid. Safe to call twice (webhook + return page).
+  // If your payment_status column only allows certain values, make sure
+  // 'deposit_paid' is one of them (or change it here).
+  async markPaidByReference(reference) {
+    const { rows } = await query(
+      `UPDATE bookings
+         SET payment_status = 'deposit_paid'
+       WHERE paystack_reference = $1
+       RETURNING *`,
+      [reference]
+    );
+    return rows[0] ? toApi(rows[0]) : null;
   },
 
   // Partial update: any field left undefined/null keeps its current value
