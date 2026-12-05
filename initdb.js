@@ -102,8 +102,8 @@ export async function initDB() {
   await query(
     'CREATE INDEX IF NOT EXISTS idx_offers_active ON offers (active, end_date);'
   );
-  
-// Shoot bookings & deposit tracking (amounts in whole KES)
+
+  // Shoot bookings & deposit tracking (amounts in whole KES)
   await query(`
     CREATE TABLE IF NOT EXISTS bookings (
       id SERIAL PRIMARY KEY,
@@ -137,12 +137,67 @@ export async function initDB() {
       ADD COLUMN IF NOT EXISTS paystack_access_code VARCHAR(120);
   `);
 
+  // When money was received (stamped by a small trigger, see below)
+  await query('ALTER TABLE bookings ADD COLUMN IF NOT EXISTS paid_at TIMESTAMPTZ;');
+  await query(`
+    UPDATE bookings SET paid_at = created_at
+    WHERE paid_at IS NULL AND payment_status IN ('deposit_paid', 'paid_in_full');
+  `);
+
   await query(
     'CREATE INDEX IF NOT EXISTS idx_bookings_created_at ON bookings (created_at DESC);'
   );
   await query(
     'CREATE INDEX IF NOT EXISTS idx_bookings_status ON bookings (status);'
   );
+
+  // Dashboard notifications (created by routes/bookings.js)
+  await query(`
+    CREATE TABLE IF NOT EXISTS notifications (
+      id SERIAL PRIMARY KEY,
+      type VARCHAR(30) NOT NULL DEFAULT 'booking',
+      title VARCHAR(255) NOT NULL,
+      message TEXT NOT NULL DEFAULT '',
+      booking_id INTEGER REFERENCES bookings(id) ON DELETE SET NULL,
+      is_read BOOLEAN NOT NULL DEFAULT FALSE,
+      dedupe_key VARCHAR(120) UNIQUE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+  await query(
+    'ALTER TABLE notifications ADD COLUMN IF NOT EXISTS dedupe_key VARCHAR(120) UNIQUE;'
+  );
+  await query(
+    'CREATE INDEX IF NOT EXISTS idx_notifications_created_at ON notifications (created_at DESC);'
+  );
+  await query(
+    'CREATE INDEX IF NOT EXISTS idx_notifications_unread ON notifications (is_read);'
+  );
+
+  // Notifications now come from the route code, so remove the earlier
+  // "new booking" trigger to avoid duplicates
+  await query('DROP TRIGGER IF EXISTS lux_booking_created ON bookings;');
+  await query('DROP FUNCTION IF EXISTS lux_notify_booking_created();');
+
+  // Small trigger that only stamps paid_at when a payment is recorded
+  await query(`
+    CREATE OR REPLACE FUNCTION lux_on_booking_payment() RETURNS trigger AS $$
+    BEGIN
+      IF NEW.payment_status IS DISTINCT FROM OLD.payment_status
+         AND NEW.payment_status IN ('deposit_paid', 'paid_in_full') THEN
+        NEW.paid_at := NOW();
+      END IF;
+      RETURN NEW;
+    END;
+    $$ LANGUAGE plpgsql;
+  `);
+  await query('DROP TRIGGER IF EXISTS lux_booking_payment ON bookings;');
+  await query(`
+    CREATE TRIGGER lux_booking_payment
+    BEFORE UPDATE OF payment_status ON bookings
+    FOR EACH ROW EXECUTE FUNCTION lux_on_booking_payment();
+  `);
+
   // Studio info (single row, powers the website footer)
   await query(`
     CREATE TABLE IF NOT EXISTS studio_settings (

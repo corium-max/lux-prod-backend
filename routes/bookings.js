@@ -2,6 +2,7 @@ import { Router } from 'express';
 import crypto from 'crypto';
 import Booking from '../models/Booking.js';
 import Package from '../models/Package.js';
+import Notification from '../models/Notification.js';
 import { requireAuth, requireAdmin } from '../middleware/auth.js';
 
 const router = Router();
@@ -19,6 +20,44 @@ const parseId = (value) => {
   const id = Number(value);
   return Number.isInteger(id) && id > 0 ? id : null;
 };
+
+// "2026-12-04" -> "4 Dec 2026" ('' when missing or invalid)
+const prettyDate = (value) => {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+};
+
+// A failed notification must never break a booking or a payment, so errors are only logged
+const notify = async (data) => {
+  try {
+    await Notification.createOnce(data);
+  } catch (err) {
+    console.error('Notification error:', err?.message);
+  }
+};
+
+const notifyNewBooking = (booking) => {
+  const what = booking.packageName || booking.shootType;
+  const date = prettyDate(booking.preferredDate);
+  return notify({
+    type: 'booking',
+    title: 'New booking request',
+    message: `${booking.fullName} requested ${what}${date ? ` for ${date}` : ''}.`,
+    bookingId: booking.id,
+    key: `booking:${booking.id}`,
+  });
+};
+
+const notifyDepositPaid = (booking) =>
+  notify({
+    type: 'payment',
+    title: 'Deposit received',
+    message: `${booking.fullName} paid the KES ${Number(booking.depositAmount).toLocaleString('en-US')} deposit.`,
+    bookingId: booking.id,
+    key: `payment:${booking.id}:${PAID_STATUS}`,
+  });
 
 async function initializePaystackTransaction({ email, amountKes, reference, metadata }) {
   const secret = getPaystackSecret();
@@ -124,6 +163,9 @@ router.post('/', async (req, res) => {
       paymentOption: payment_option,
     });
 
+    // Tell the dashboard (bell icon) a new booking arrived
+    await notifyNewBooking(booking);
+
     let payment = null;
     let paymentError = null;
 
@@ -210,6 +252,8 @@ router.get('/verify/:reference', async (req, res) => {
     const paid = isPaidTransaction(data.data, booking);
     const updated = paid ? await Booking.markPaidByReference(reference) : booking;
 
+    if (paid) await notifyDepositPaid(booking);
+
     return res.json({
       paid,
       paystackStatus: data.data?.status,
@@ -248,6 +292,7 @@ router.post('/webhook', async (req, res) => {
       const booking = await Booking.findByPaystackReference(event.data.reference);
       if (booking && booking.paymentStatus !== PAID_STATUS && isPaidTransaction(event.data, booking)) {
         await Booking.markPaidByReference(event.data.reference);
+        await notifyDepositPaid(booking);
       }
     }
 
