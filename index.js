@@ -13,6 +13,7 @@ import settingsRoutes from './routes/settings.js';
 import bookingRoutes from './routes/bookings.js';
 import analyticsRoutes from './routes/analytics.js';
 import notificationRoutes from './routes/notifications.js';
+import galleryRoutes from './routes/galleries.js';
 
 const app = express();
 const PORT = process.env.PORT || 10000;
@@ -47,6 +48,7 @@ app.use('/api/settings', settingsRoutes);
 app.use('/api/bookings', bookingRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/galleries', galleryRoutes);
 
 app.use((_req, res) => res.status(404).json({ message: 'Route not found' }));
 

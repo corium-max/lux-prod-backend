@@ -198,6 +198,45 @@ export async function initDB() {
     FOR EACH ROW EXECUTE FUNCTION lux_on_booking_payment();
   `);
 
+  // Client galleries: one private link (token) per client.
+  // Files live on Cloudinary under lux-galleries/g<id>/, only metadata is stored here.
+  await query(`
+    CREATE TABLE IF NOT EXISTS galleries (
+      id SERIAL PRIMARY KEY,
+      token VARCHAR(64) UNIQUE NOT NULL,
+      title VARCHAR(255) NOT NULL,
+      client_name VARCHAR(255) NOT NULL,
+      client_email VARCHAR(255) NOT NULL DEFAULT '',
+      message TEXT NOT NULL DEFAULT '',
+      allow_downloads BOOLEAN NOT NULL DEFAULT TRUE,
+      is_active BOOLEAN NOT NULL DEFAULT TRUE,
+      view_count INTEGER NOT NULL DEFAULT 0,
+      last_viewed_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+  await query(`
+    CREATE TABLE IF NOT EXISTS gallery_items (
+      id SERIAL PRIMARY KEY,
+      gallery_id INTEGER NOT NULL REFERENCES galleries(id) ON DELETE CASCADE,
+      public_id TEXT UNIQUE NOT NULL,
+      resource_type VARCHAR(10) NOT NULL CHECK (resource_type IN ('image', 'video')),
+      format VARCHAR(20) NOT NULL DEFAULT '',
+      original_name VARCHAR(255) NOT NULL DEFAULT '',
+      bytes BIGINT NOT NULL DEFAULT 0,
+      width INTEGER,
+      height INTEGER,
+      duration REAL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+  await query(
+    'CREATE INDEX IF NOT EXISTS idx_gallery_items_gallery ON gallery_items (gallery_id, id);'
+  );
+  await query(
+    'CREATE INDEX IF NOT EXISTS idx_gallery_items_type ON gallery_items (gallery_id, resource_type, id);'
+  );
+
   // Studio info (single row, powers the website footer)
   await query(`
     CREATE TABLE IF NOT EXISTS studio_settings (
