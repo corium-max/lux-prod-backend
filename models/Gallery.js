@@ -70,7 +70,8 @@ export const galleryToApi = (row) => ({
   viewCount: row.view_count,
   lastViewedAt: row.last_viewed_at,
   createdAt: row.created_at,
-  link: `${getSiteUrl()}/gallery/${row.token}`,
+  // Home page + query string, so it works without any Vercel rewrite rules
+  link: `${getSiteUrl()}/?gallery=${row.token}`,
   itemCount: row.item_count,
   imageCount: row.image_count,
   videoCount: row.video_count,
