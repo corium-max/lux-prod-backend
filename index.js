@@ -23,6 +23,7 @@ const PORT = process.env.PORT || 10000;
 const allowedOrigins = [
   ...(process.env.CLIENT_URL || '').split(','),
   'https://lux-productions-client.vercel.app',
+  'https://www.luxstudio.co.ke',
 ]
   .map((o) => o.trim().replace(/\/$/, ''))
   .filter(Boolean);
