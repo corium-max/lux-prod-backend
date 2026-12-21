@@ -24,6 +24,7 @@ const allowedOrigins = [
   ...(process.env.CLIENT_URL || '').split(','),
   'https://lux-productions-client.vercel.app',
   'https://www.luxstudio.co.ke',
+  'https://luxstudios-prod-front.vercel.app',
 ]
   .map((o) => o.trim().replace(/\/$/, ''))
   .filter(Boolean);
