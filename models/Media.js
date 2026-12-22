@@ -32,6 +32,29 @@ const Media = {
     return rows.map(toApi);
   },
 
+  // Random photos (never videos), optionally limited to a category or to featured ones.
+  // Returns raw rows, because the route builds its own image URL from public_id.
+  async random({ category, featured, limit = 1 } = {}) {
+    const where = [`type = 'Image'`];
+    const params = [];
+
+    if (category && category !== 'All') {
+      params.push(category);
+      where.push(`category = $${params.length}`);
+    }
+    if (featured) where.push('featured = TRUE');
+
+    params.push(limit);
+    const { rows } = await query(
+      `SELECT * FROM media
+       WHERE ${where.join(' AND ')}
+       ORDER BY RANDOM()
+       LIMIT $${params.length}`,
+      params
+    );
+    return rows;
+  },
+
   // Raw row (includes public_id / resource_type, needed for deleting on Cloudinary)
   async findRawById(id) {
     const { rows } = await query('SELECT * FROM media WHERE id = $1', [id]);
