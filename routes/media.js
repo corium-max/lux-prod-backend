@@ -77,6 +77,37 @@ router.get('/', async (req, res) => {
   }
 });
 
+// GET /api/media/random?count=1&category=Portraits&featured=true
+// Public. Random photos (never videos) for places like the dashboard login page.
+router.get('/random', async (req, res) => {
+  try {
+    const count = Math.min(12, Math.max(1, Math.floor(Number(req.query.count)) || 1));
+    const rows = await Media.random({
+      category: typeof req.query.category === 'string' ? req.query.category : undefined,
+      featured: req.query.featured === 'true',
+      limit: count,
+    });
+
+    const items = rows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      category: row.category,
+      // Sized for a full-height panel instead of the multi-megabyte original
+      src: cloudinary.url(row.public_id, {
+        resource_type: 'image',
+        secure: true,
+        transformation: [{ width: 1600, crop: 'limit', quality: 'auto', fetch_format: 'auto' }],
+      }),
+    }));
+
+    res.set('Cache-Control', 'no-store'); // a different photo on every visit
+    res.json({ items });
+  } catch (err) {
+    console.error('Random media error:', err);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
 // GET /api/media/stats
 router.get('/stats', requireAuth, async (_req, res) => {
   try {
